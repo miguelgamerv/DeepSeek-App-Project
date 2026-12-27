@@ -1549,9 +1549,17 @@ module.exports.default = module.exports;
 
 if __name__ == "__main__":
     import argparse
+    import traceback
     parser = argparse.ArgumentParser(description="Assemble compact DeepSeek Harness runtime bundle.")
     parser.add_argument("source_repo", nargs="?", default=os.path.join(ARCHIVES_DIR, "dsh-source"))
     parser.add_argument("out_archive", nargs="?", default=TARGET_ARCHIVE)
     parser.add_argument("--arch", default=os.environ.get("TARGET_ARCH", "universal"))
     cli_args = parser.parse_args()
-    assemble_bundle(cli_args.source_repo, cli_args.out_archive, cli_args.arch)
+    try:
+        assemble_bundle(cli_args.source_repo, cli_args.out_archive, cli_args.arch)
+    except BaseException as exc:
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            msg = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))[-2500:]
+            msg = msg.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            print(f"::error title=assemble_runtime.py failed::{msg}", flush=True)
+        raise
