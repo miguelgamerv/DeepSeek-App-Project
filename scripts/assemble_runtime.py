@@ -2,7 +2,7 @@
 """
 Assemble compact DeepSeek Harness runtime bundle (<= 45 MB).
 Combines:
-1. Compiled JS from dsh-termux-prebuilt-v0.2.2-rc.3.tar.gz
+1. Compiled JS from dsh-termux-prebuilt-v0.3.0-rc.3.tar.gz
 2. package.json manifests & @deepseek-ai/* workspace symlinks from source
 3. Minimal hoisted production dependencies for apps/cli (ajv, commander, execa, js-yaml, node-addon-require-builtin, resolve.exports, semver, ws)
 4. Mobile runtime shims (@img/sharp-wasm32, @emnapi/runtime, android-arm64 pty.node)
@@ -20,7 +20,7 @@ import tarfile
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 ARCHIVES_DIR = os.path.join(PROJECT_ROOT, "archives")
-TARGET_ARCHIVE = os.path.join(ARCHIVES_DIR, "dsh-termux-prebuilt-v0.2.2-rc.3.tar.gz")
+TARGET_ARCHIVE = os.path.join(ARCHIVES_DIR, "dsh-termux-prebuilt-v0.3.0-rc.3.tar.gz")
 
 
 def run(cmd, cwd=None, check=True):
@@ -1152,7 +1152,7 @@ def assemble_bundle(source_repo: str, out_archive: str, target_arch: str = "univ
     os.makedirs(work_dir, exist_ok=True)
 
     print("[*] 1. Extracting compiled lib prebuilt...")
-    prebuilt_url = "https://github.com/salmanbappi/deepseek-harness/releases/download/v0.2.2-rc.3/dsh-termux-prebuilt-v0.2.2-rc.3.tar.gz"
+    prebuilt_url = "https://github.com/salmanbappi/deepseek-harness/releases/download/v0.3.0-rc.3/dsh-termux-prebuilt-v0.3.0-rc.3.tar.gz"
     prebuilt_tmp = os.path.join(ARCHIVES_DIR, "prebuilt_cache.tar.gz")
     if not os.path.isfile(prebuilt_tmp):
         print(f"[*] Downloading prebuilt from {prebuilt_url}...")
