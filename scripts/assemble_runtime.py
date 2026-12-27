@@ -1297,7 +1297,11 @@ def assemble_bundle(source_repo: str, out_archive: str, target_arch: str = "univ
         "cross-spawn@^7.0.6",
         "which@^5.0.0",
         "@eslint-community/regexpp@^4.12.2",
-        "ajv@^8.20.0"
+        "ajv@^8.20.0",
+        "yauzl@^3.4.0",
+        "tar@^7.5.22",
+        "smol-toml@^1.9.0",
+        "ssh-config@5.3.0"
     ]
     iso_dir = tempfile.mkdtemp(prefix="dsh_npm_iso_")
     root_nm = os.path.join(work_dir, "node_modules")
