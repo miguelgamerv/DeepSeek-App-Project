@@ -662,12 +662,26 @@ const result = await esbuild.build({
     "electron",
     "sharp",
     "@vscode/ripgrep",
+    "sherpa-onnx-node",
   ],
   plugins: [rewritePlugin],
 });
 console.log("[OK] esbuild --splitting emitted " + Object.keys(result.metafile.outputs).length + " ESM files.");
 """)
-        run(["node", build_js, esbuild_pkg, work_dir, out_dir, entries_json])
+        esb_res = subprocess.run(
+            ["node", build_js, esbuild_pkg, work_dir, out_dir, entries_json],
+            text=True,
+            capture_output=True,
+        )
+        if esb_res.stdout:
+            print(esb_res.stdout, end="")
+        if esb_res.stderr:
+            print(esb_res.stderr, end="", file=sys.stderr)
+        if esb_res.returncode != 0:
+            raise RuntimeError(
+                f"esbuild --splitting failed (exit {esb_res.returncode}):\n"
+                + (esb_res.stderr or esb_res.stdout or "")[-1800:]
+            )
 
         for rel_pkg in bundled_pkg_dirs:
             lib_dir = os.path.join(work_dir, rel_pkg, "lib")
