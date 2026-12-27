@@ -16,7 +16,7 @@ RUNNER_DIR = os.path.dirname(os.path.abspath(__file__))
 MODULES_DIR = os.path.dirname(RUNNER_DIR)
 PROJECT_ROOT = os.path.dirname(MODULES_DIR)
 
-DEFAULT_DIRECT_URL = "https://github.com/salmanbappi/deepseek-harness/releases/download/v0.2.2-rc.3/dsh-termux-prebuilt-v0.2.2-rc.3.tar.gz"
+DEFAULT_DIRECT_URL = "https://github.com/salmanbappi/deepseek-harness/releases/download/v0.3.0-rc.3/dsh-termux-prebuilt-v0.3.0-rc.3.tar.gz"
 
 
 def sha256_file(path):

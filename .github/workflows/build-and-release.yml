@@ -118,7 +118,7 @@ jobs:
         run: |
           mkdir -p archives
           echo "[CI] Cloning deepseek-harness source..."
-          git clone --depth 1 https://github.com/salmanbappi/deepseek-harness.git archives/dsh-source
+          git clone --depth 1 --branch v0.3.0-rc.3 https://github.com/salmanbappi/deepseek-harness.git archives/dsh-source
 
           if [ "${{ matrix.arch }}" != "arm64-v8a" ] && [ "${{ matrix.arch }}" != "x86" ] && [ "${{ matrix.arch }}" != "x86_64" ] && [ ! -f "vendor/native/android-arm/pty.node" ]; then
             echo "[CI] Building 32-bit armeabi-v7a pty.node with Android NDK..."
@@ -137,8 +137,8 @@ jobs:
           else
             EXT="tar.zst"
           fi
-          python3 scripts/assemble_runtime.py --arch "${{ matrix.arch }}" archives/dsh-source "archives/dsh-termux-prebuilt-v0.2.2-rc.3-${{ matrix.arch }}.${EXT}"
-          ls -lh "archives/dsh-termux-prebuilt-v0.2.2-rc.3-${{ matrix.arch }}.${EXT}"
+          python3 scripts/assemble_runtime.py --arch "${{ matrix.arch }}" archives/dsh-source "archives/dsh-termux-prebuilt-v0.3.0-rc.3-${{ matrix.arch }}.${EXT}"
+          ls -lh "archives/dsh-termux-prebuilt-v0.3.0-rc.3-${{ matrix.arch }}.${EXT}"
 
       - name: Build Pre-Patched Termux Bootstrap (${{ matrix.arch }})
         run: |
