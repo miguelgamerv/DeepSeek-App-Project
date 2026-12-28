@@ -147,6 +147,28 @@ public final class AndroidBridge {
     }
 
     @JavascriptInterface
+    public String getRemasterPrefs() {
+        return themeBridge.getRemasterPrefs();
+    }
+
+    @JavascriptInterface
+    public boolean setRemasterPrefs(String json) {
+        boolean ok = themeBridge.setRemasterPrefs(json);
+        if (ok) {
+            final MainActivity act = activityRef != null ? activityRef.get() : MainActivity.activeActivity;
+            if (act != null) {
+                act.runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        act.refreshAppearanceFromBridge();
+                    }
+                });
+            }
+        }
+        return ok;
+    }
+
+    @JavascriptInterface
     public boolean isDesktopMode() {
         return ui.isDesktopMode();
     }

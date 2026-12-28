@@ -5,8 +5,8 @@ import android.content.Context;
 import android.webkit.WebView;
 
 /**
- * Three user modes (system/dark/light) collapse to two real themes:
- * dark #101010 and light #ffffff. Thin facade over the theme helpers.
+ * Four user surface modes (system/light/dark/amoled) plus remaster appearance
+ * settings (accent color, font scale, motion, comfortable touch buttons).
  */
 public final class ThemeManager {
 
@@ -24,8 +24,16 @@ public final class ThemeManager {
         return controller.mode();
     }
 
+    public String modeName() {
+        return controller.modeName();
+    }
+
+    public boolean isAmoled() {
+        return controller.isAmoled();
+    }
+
     /**
-     * Persist and apply an explicit "system"/"light"/"dark" choice (from the Web UI).
+     * Persist and apply an explicit "system"/"light"/"dark"/"amoled" choice (from the Web UI).
      * Returns false for any other value. Also keeps the launcher in sync.
      */
     public boolean setTheme(String theme) {
@@ -40,7 +48,39 @@ public final class ThemeManager {
         controller.onVisualThemeChanged(visual);
     }
 
-    /** Effective theme as a "light"/"dark" string (system mode is resolved). */
+    public String getAccent() {
+        return controller.getAccent();
+    }
+
+    public int getAccentColor() {
+        return controller.getAccentColor();
+    }
+
+    public String getAccentHex() {
+        return controller.getAccentHex();
+    }
+
+    public String getFontScale() {
+        return controller.getFontScale();
+    }
+
+    public boolean isSmoothAnimations() {
+        return controller.isSmoothAnimations();
+    }
+
+    public boolean isComfortableButtons() {
+        return controller.isComfortableButtons();
+    }
+
+    public String getRemasterPrefsJson() {
+        return controller.getRemasterPrefsJson();
+    }
+
+    public boolean applyRemasterPrefsJson(String json) {
+        return controller.applyRemasterPrefsJson(json);
+    }
+
+    /** Effective theme as a "light"/"dark" string (system/amoled modes resolved). */
     public String getTheme() {
         return controller.getTheme();
     }
@@ -67,7 +107,7 @@ public final class ThemeManager {
 
     public void applyToActivity(Activity activity) {
         if (activity != null) {
-            ActivityPainter.apply(activity, controller.isDark());
+            ActivityPainter.apply(activity, controller.isDark(), controller.getBackgroundColor());
         }
     }
 

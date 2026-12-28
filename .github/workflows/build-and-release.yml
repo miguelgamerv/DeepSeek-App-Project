@@ -170,6 +170,16 @@ jobs:
           fi
           cat config/app.env
 
+      - name: Fetch Remaster Fonts (Inter & JetBrains Mono)
+        run: |
+          set -o pipefail
+          if ! python3 scripts/fetch_remaster_fonts.py 2>&1 | tee /tmp/fetch_fonts.log; then
+            TAIL="$(tail -n 30 /tmp/fetch_fonts.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g')"
+            echo "::error title=Fetch Remaster Fonts failed::${TAIL}"
+            exit 1
+          fi
+          ls -lh web/remaster/fonts/
+
       - name: Build ${{ matrix.apk }}
         run: |
           if [ "${{ matrix.dev }}" = "true" ]; then

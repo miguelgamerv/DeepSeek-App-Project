@@ -33,4 +33,15 @@ public final class ThemeBridge {
     public String getTheme() {
         return theme != null ? theme.getTheme() : "dark";
     }
+
+    public String getRemasterPrefs() {
+        return theme != null ? theme.getRemasterPrefsJson()
+                : "{\"surface\":\"system\",\"resolvedTheme\":\"dark\",\"isAmoled\":false,"
+                  + "\"accent\":\"blue\",\"accentHex\":\"#4D6BFE\",\"fontScale\":\"m\","
+                  + "\"smoothAnimations\":true,\"comfortableButtons\":true}";
+    }
+
+    public boolean setRemasterPrefs(String json) {
+        return theme != null && theme.applyRemasterPrefsJson(json);
+    }
 }

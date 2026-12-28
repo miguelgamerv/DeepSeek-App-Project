@@ -208,6 +208,21 @@ public final class AgyWebViewClient extends WebViewClient {
     }
 
     @Override
+    public void onPageCommitVisible(WebView v, String url) {
+        super.onPageCommitVisible(v, url);
+        if (mainFrameError || v == null || url == null) {
+            return;
+        }
+        try {
+            Uri uri = Uri.parse(url);
+            if (TrustedCoreOrigin.matches(uri, bridge.getEnginePort())) {
+                injectRemasterLayer(v);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    @Override
     public void onPageFinished(WebView v, String url) {
         if (mainFrameError) {
             Log.w(TAG, "skipping onPageFinished for failed main frame: "
@@ -218,6 +233,7 @@ public final class AgyWebViewClient extends WebViewClient {
             try {
                 Uri uri = Uri.parse(url);
                 if (TrustedCoreOrigin.matches(uri, bridge.getEnginePort())) {
+                    injectRemasterLayer(v);
                     injectTrustedHelpers(v);
                     probePageConnectivity(v);
                 }
@@ -226,6 +242,37 @@ public final class AgyWebViewClient extends WebViewClient {
         }
         if (listener != null) {
             listener.onPageFinished(url);
+        }
+    }
+
+    private void injectRemasterLayer(WebView v) {
+        String prefsJson = bridge != null ? bridge.getRemasterPrefs() : "{}";
+        if (prefsJson == null || prefsJson.trim().isEmpty()) {
+            prefsJson = "{}";
+        }
+        String js = "(function(){"
+                + "try{"
+                + "window.__DSH_REMASTER_INIT__=" + prefsJson + ";"
+                + "var head=document.head||document.documentElement;"
+                + "if(head&&!document.getElementById('dsh-remaster-css')){"
+                + "var link=document.createElement('link');"
+                + "link.id='dsh-remaster-css';"
+                + "link.rel='stylesheet';"
+                + "link.href='/remaster/remaster.css';"
+                + "head.appendChild(link);"
+                + "}"
+                + "if(head&&!document.getElementById('dsh-remaster-js')){"
+                + "var sc=document.createElement('script');"
+                + "sc.id='dsh-remaster-js';"
+                + "sc.src='/remaster/remaster.js';"
+                + "sc.async=false;"
+                + "head.appendChild(sc);"
+                + "}"
+                + "}catch(e){console.warn('remaster inject error',e);}"
+                + "})();";
+        try {
+            v.evaluateJavascript(js, null);
+        } catch (Throwable ignored) {
         }
     }
 

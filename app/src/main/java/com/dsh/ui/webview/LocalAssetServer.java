@@ -70,6 +70,20 @@ public final class LocalAssetServer {
                 Log.w(TAG, "intercept failed for " + path, e);
             }
         }
+        if (relPath.startsWith("remaster/") && !relPath.contains("..")) {
+            try {
+                InputStream assetStream = context.getAssets().open("web/" + relPath);
+                String mime = MimeTypes.getMimeType(relPath);
+                String encoding = MimeTypes.isTextMime(mime) ? "UTF-8" : null;
+                Map<String, String> headers = new HashMap<>();
+                headers.put("Access-Control-Allow-Origin", "*");
+                headers.put("Cache-Control", relPath.endsWith(".woff2")
+                        ? "public, max-age=31536000, immutable"
+                        : "no-cache, must-revalidate");
+                return new WebResourceResponse(mime, encoding, 200, "OK", headers, assetStream);
+            } catch (Exception ignored) {
+            }
+        }
         return null;
     }
 
