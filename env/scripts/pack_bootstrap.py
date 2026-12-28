@@ -106,6 +106,8 @@ def extract_deb_into_bootstrap(deb_path, dest, trim, new_sl_lines):
                 added_links += 1
             elif m.isfile():
                 os.makedirs(os.path.dirname(target_path), exist_ok=True)
+                if os.path.islink(target_path):
+                    os.unlink(target_path)
                 with tar.extractfile(m) as src, open(target_path, "wb") as dst:
                     shutil.copyfileobj(src, dst)
                 mode = m.mode & 0o7777
@@ -122,20 +124,33 @@ def extract_deb_into_bootstrap(deb_path, dest, trim, new_sl_lines):
         with open(dpkg_status, "r", encoding="utf-8", errors="replace") as f:
             status_content = f.read()
 
-    if f"Package: {pkg_name}\n" not in status_content:
-        stanza = (
-            f"Package: {pkg_name}\n"
-            f"Status: install ok installed\n"
-            f"Priority: optional\n"
-            f"Section: {ctrl_fields.get('Section', 'vcs')}\n"
-            f"Installed-Size: {ctrl_fields.get('Installed-Size', '0')}\n"
-            f"Maintainer: {ctrl_fields.get('Maintainer', 'Antigravity')}\n"
-            f"Architecture: {arch}\n"
-            f"Version: {version}\n"
-            f"Depends: {ctrl_fields.get('Depends', '')}\n"
-            f"Description: {ctrl_fields.get('Description', pkg_name)}\n\n"
-        )
+    stanza_lines = (
+        f"Package: {pkg_name}\n"
+        f"Status: install ok installed\n"
+        f"Priority: optional\n"
+        f"Section: {ctrl_fields.get('Section', 'vcs')}\n"
+        f"Installed-Size: {ctrl_fields.get('Installed-Size', '0')}\n"
+        f"Maintainer: {ctrl_fields.get('Maintainer', 'Antigravity')}\n"
+        f"Architecture: {arch}\n"
+        f"Version: {version}\n"
+        f"Depends: {ctrl_fields.get('Depends', '')}\n"
+        f"Description: {ctrl_fields.get('Description', pkg_name)}"
+    )
+    stanza = stanza_lines + "\n\n"
+    blocks = [b for b in status_content.split("\n\n") if b.strip()]
+    replaced = False
+    for idx, block in enumerate(blocks):
+        if block.startswith(f"Package: {pkg_name}\n") or block == f"Package: {pkg_name}":
+            blocks[idx] = stanza_lines
+            replaced = True
+            break
+    if replaced:
+        with open(dpkg_status, "w", encoding="utf-8") as f:
+            f.write("\n\n".join(blocks) + "\n\n")
+    else:
         with open(dpkg_status, "a", encoding="utf-8") as f:
+            if status_content and not status_content.endswith("\n\n"):
+                f.write("\n" if status_content.endswith("\n") else "\n\n")
             f.write(stanza)
 
     # Update var/lib/pkg/installed
