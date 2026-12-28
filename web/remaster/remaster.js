@@ -254,7 +254,15 @@
     });
     document.body.appendChild(fab);
 
-    /* 2. Translucent Backdrop */
+    /* 2. Non-blocking Dim Scrim behind portaled dropdown menus */
+    if (!document.getElementById('dsh-rm-menu-scrim')) {
+      var menuScrim = document.createElement('div');
+      menuScrim.id = 'dsh-rm-menu-scrim';
+      menuScrim.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(menuScrim);
+    }
+
+    /* 3. Translucent Backdrop */
     backdropEl = document.createElement('div');
     backdropEl.id = 'dsh-rm-backdrop';
     backdropEl.addEventListener('click', function () {
