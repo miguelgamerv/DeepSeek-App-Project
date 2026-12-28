@@ -190,6 +190,9 @@
     if (sheetEl) {
       sheetEl.classList.toggle('open', sheetOpen);
       sheetEl.setAttribute('aria-hidden', sheetOpen ? 'false' : 'true');
+      if (!sheetOpen && document.activeElement && sheetEl.contains(document.activeElement)) {
+        try { document.activeElement.blur(); } catch (e) {}
+      }
     }
   }
 
@@ -327,11 +330,19 @@
 
     document.body.appendChild(sheetEl);
 
-    sheetEl.querySelector('#dsh-rm-close').addEventListener('click', function () {
+    sheetEl.querySelector('#dsh-rm-close').addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
       setSheetOpen(false);
     });
 
     sheetEl.addEventListener('click', function (e) {
+      if (e.target.closest('#dsh-rm-close')) {
+        e.preventDefault();
+        e.stopPropagation();
+        setSheetOpen(false);
+        return;
+      }
       var surfBtn = e.target.closest('[data-rm-surface]');
       if (surfBtn) {
         updateState({ surface: surfBtn.getAttribute('data-rm-surface') });

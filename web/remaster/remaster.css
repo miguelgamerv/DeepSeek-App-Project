@@ -346,7 +346,7 @@ html[data-dsh-remaster-anim="on"] [role="button"]:active:not([aria-disabled="tru
   transform: scale(0.965);
 }
 
-html[data-dsh-remaster-anim="on"] [role="dialog"],
+html[data-dsh-remaster-anim="on"] [role="dialog"]:not(#dsh-rm-sheet),
 html[data-dsh-remaster-anim="on"] [role="menu"],
 html[data-dsh-remaster-anim="on"] [role="listbox"] {
   animation: dshRmPopIn 210ms var(--dsh-rm-ease) both;
@@ -465,6 +465,17 @@ body:not([data-ds-dark-theme]) #dsh-rm-fab .dsh-rm-fab-dot {
   box-shadow: 0 0 0 1.5px #FFFFFF;
 }
 
+html[data-dsh-remaster-surface="amoled"] #dsh-rm-fab {
+  background: rgba(0, 0, 0, 0.88);
+  color: #F3F4F6;
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: 0 4px 16px -4px rgba(0, 0, 0, 0.85);
+}
+
+html[data-dsh-remaster-surface="amoled"] #dsh-rm-fab .dsh-rm-fab-dot {
+  box-shadow: 0 0 0 1.5px #000000;
+}
+
 #dsh-rm-backdrop {
   position: fixed;
   inset: 0;
@@ -473,12 +484,18 @@ body:not([data-ds-dark-theme]) #dsh-rm-fab .dsh-rm-fab-dot {
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 220ms var(--dsh-rm-ease);
+  transition: opacity 220ms var(--dsh-rm-ease), visibility 220ms var(--dsh-rm-ease), background-color 220ms var(--dsh-rm-ease);
+}
+
+html[data-dsh-remaster-surface="amoled"] #dsh-rm-backdrop {
+  background: rgba(0, 0, 0, 0.72);
 }
 
 #dsh-rm-backdrop.open {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
 }
 
@@ -499,15 +516,27 @@ body:not([data-ds-dark-theme]) #dsh-rm-fab .dsh-rm-fab-dot {
   padding: 10px 20px calc(22px + env(safe-area-inset-bottom, 0px));
   box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.55);
   font-family: var(--dsh-rm-ui-font);
-  transform: translateY(105%);
-  transition: transform 280ms var(--dsh-rm-ease);
+  transform: translate3d(0, 105%, 0);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform 280ms var(--dsh-rm-ease),
+    opacity 200ms var(--dsh-rm-ease),
+    visibility 280ms var(--dsh-rm-ease),
+    background-color 220ms var(--dsh-rm-ease),
+    border-color 220ms var(--dsh-rm-ease),
+    color 200ms var(--dsh-rm-ease);
   max-height: 86vh;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
 
 #dsh-rm-sheet.open {
-  transform: translateY(0);
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 body:not([data-ds-dark-theme]) #dsh-rm-sheet {
@@ -515,6 +544,13 @@ body:not([data-ds-dark-theme]) #dsh-rm-sheet {
   color: #0F1115;
   border-color: rgba(15, 17, 21, 0.10);
   box-shadow: 0 -14px 40px rgba(15, 17, 21, 0.18);
+}
+
+html[data-dsh-remaster-surface="amoled"] #dsh-rm-sheet {
+  background: #000000;
+  color: #F3F4F6;
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 -12px 36px rgba(0, 0, 0, 0.92);
 }
 
 .dsh-rm-handle {
@@ -526,6 +562,9 @@ body:not([data-ds-dark-theme]) #dsh-rm-sheet {
 }
 body:not([data-ds-dark-theme]) .dsh-rm-handle {
   background: rgba(15, 17, 21, 0.16);
+}
+html[data-dsh-remaster-surface="amoled"] .dsh-rm-handle {
+  background: rgba(255, 255, 255, 0.26);
 }
 
 .dsh-rm-header {
@@ -543,10 +582,12 @@ body:not([data-ds-dark-theme]) .dsh-rm-handle {
 }
 
 .dsh-rm-close {
-  width: 36px;
-  height: 36px;
-  min-width: 36px !important;
-  min-height: 36px !important;
+  position: relative;
+  z-index: 2;
+  width: 40px;
+  height: 40px;
+  min-width: 40px !important;
+  min-height: 40px !important;
   border-radius: 999px !important;
   border: 1px solid rgba(255, 255, 255, 0.10);
   background: rgba(255, 255, 255, 0.06);
@@ -556,10 +597,19 @@ body:not([data-ds-dark-theme]) .dsh-rm-handle {
   justify-content: center;
   cursor: pointer;
   padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.dsh-rm-close svg {
+  pointer-events: none;
 }
 body:not([data-ds-dark-theme]) .dsh-rm-close {
   border-color: rgba(15, 17, 21, 0.10);
   background: rgba(15, 17, 21, 0.05);
+}
+html[data-dsh-remaster-surface="amoled"] .dsh-rm-close {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: #0A0A0D;
 }
 
 .dsh-rm-section {
@@ -609,7 +659,13 @@ body:not([data-ds-dark-theme]) .dsh-rm-pill {
   background: rgba(15, 17, 21, 0.03);
 }
 
-.dsh-rm-pill.active {
+html[data-dsh-remaster-surface="amoled"] .dsh-rm-pill {
+  border-color: rgba(255, 255, 255, 0.15);
+  background: #050507;
+}
+
+.dsh-rm-pill.active,
+html[data-dsh-remaster-surface="amoled"] .dsh-rm-pill.active {
   border-color: var(--dsh-rm-accent);
   background: var(--dsh-rm-accent-soft);
   box-shadow: 0 0 0 1px var(--dsh-rm-accent);
@@ -656,6 +712,10 @@ body:not([data-ds-dark-theme]) .dsh-rm-swatch-wrap.active .dsh-rm-swatch {
   box-shadow: 0 0 0 2.5px #FFFFFF, 0 0 0 4.5px #0F1115;
 }
 
+html[data-dsh-remaster-surface="amoled"] .dsh-rm-swatch-wrap.active .dsh-rm-swatch {
+  box-shadow: 0 0 0 2.5px #000000, 0 0 0 4.5px #FFFFFF;
+}
+
 .dsh-rm-swatch-name {
   font-size: 10.5px;
   font-weight: 500;
@@ -670,11 +730,17 @@ body:not([data-ds-dark-theme]) .dsh-rm-swatch-wrap.active .dsh-rm-swatch {
   border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 16px;
   padding: 13px 14px;
+  transition: background-color 220ms var(--dsh-rm-ease), border-color 220ms var(--dsh-rm-ease);
 }
 
 body:not([data-ds-dark-theme]) .dsh-rm-type-card {
   background: #F6F8FC;
   border-color: rgba(15, 17, 21, 0.09);
+}
+
+html[data-dsh-remaster-surface="amoled"] .dsh-rm-type-card {
+  background: #060608;
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
 .dsh-rm-type-row + .dsh-rm-type-row {
@@ -685,6 +751,10 @@ body:not([data-ds-dark-theme]) .dsh-rm-type-card {
 
 body:not([data-ds-dark-theme]) .dsh-rm-type-row + .dsh-rm-type-row {
   border-top-color: rgba(15, 17, 21, 0.08);
+}
+
+html[data-dsh-remaster-surface="amoled"] .dsh-rm-type-row + .dsh-rm-type-row {
+  border-top-color: rgba(255, 255, 255, 0.12);
 }
 
 .dsh-rm-type-heading {
@@ -716,6 +786,11 @@ body:not([data-ds-dark-theme]) .dsh-rm-type-row + .dsh-rm-type-row {
 
 body:not([data-ds-dark-theme]) .dsh-rm-seg {
   background: rgba(15, 17, 21, 0.07);
+}
+
+html[data-dsh-remaster-surface="amoled"] .dsh-rm-seg {
+  background: #0F0F13;
+  border: 1px solid rgba(255, 255, 255, 0.10);
 }
 
 .dsh-rm-seg-btn {
