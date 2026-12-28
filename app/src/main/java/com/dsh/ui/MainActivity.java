@@ -735,9 +735,18 @@ public class MainActivity extends Activity
         ThemeRefresher.refresh(this, themeManager, rootLayout, splash, webViewHost);
         if (webViewHost != null && webViewHost.getWebView() != null) {
             String resolved = themeManager != null ? themeManager.getTheme() : "light";
+            String prefsJson = themeManager != null ? themeManager.getRemasterPrefsJson() : "{}";
             webViewHost.getWebView().evaluateJavascript(
-                    "window.__AG_RESOLVED_THEME__='" + resolved + "'; window.__agOnSystemThemeChanged && window.__agOnSystemThemeChanged();", null);
+                    "window.__AG_RESOLVED_THEME__='" + resolved + "';"
+                    + "if(window.__agOnSystemThemeChanged)window.__agOnSystemThemeChanged();"
+                    + "if(window.__dshRemasterSync)window.__dshRemasterSync(" + prefsJson + ");",
+                    null);
         }
+    }
+
+    /** Called by AndroidBridge when the user updates theme/accent/layout in the Appearance sheet. */
+    public void refreshAppearanceFromBridge() {
+        ThemeRefresher.refresh(this, themeManager, rootLayout, splash, webViewHost);
     }
 
     @Override

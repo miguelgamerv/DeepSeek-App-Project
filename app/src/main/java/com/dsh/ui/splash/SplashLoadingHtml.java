@@ -136,7 +136,7 @@ public final class SplashLoadingHtml {
         try {
             return android.graphics.Color.parseColor(color);
         } catch (Throwable ignored) {
-            return 0xFF101010;
+            return 0xFF0F1115;
         }
     }
 

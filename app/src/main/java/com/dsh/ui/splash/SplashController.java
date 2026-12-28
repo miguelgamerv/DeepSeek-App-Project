@@ -3,12 +3,14 @@ package com.dsh.ui.splash;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.view.animation.DecelerateInterpolator;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
 import android.widget.TextView;
@@ -62,35 +64,43 @@ public final class SplashController {
         this.container.setClickable(true);
         this.container.setFocusable(true);
 
+        float density = context.getResources().getDisplayMetrics().density;
+
         this.nativeLoader = new NativeSplashDotsView(context);
-        this.nativeLoader.setDark(theme != null && theme.isDark());
+        syncLoaderTheme();
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER);
+        lp.bottomMargin = (int) (18 * density);
         this.container.addView(this.nativeLoader, lp);
 
         this.statusView = new TextView(context);
-        this.statusView.setTextSize(12f);
+        this.statusView.setTextSize(12.5f);
         this.statusView.setGravity(Gravity.CENTER);
-        this.statusView.setAlpha(0.62f);
+        this.statusView.setAlpha(0.88f);
         this.statusView.setVisibility(View.GONE);
         // Wrap by available width (not a fixed px cap) so the line fits narrow
         // 480x854 panels without clipping.
         this.statusView.setSingleLine(false);
         this.statusView.setPadding(
-                (int) (24 * context.getResources().getDisplayMetrics().density), 0,
-                (int) (24 * context.getResources().getDisplayMetrics().density), 0);
+                (int) (18 * density), (int) (7 * density),
+                (int) (18 * density), (int) (7 * density));
         this.applyStatusColors();
-        // Wrap-content + centrally weighted layout: the dots are centered and the
-        // status line sits centred below them, following the native loader's
-        // actual measured height instead of a magic offset.
         FrameLayout.LayoutParams statusLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER);
-        statusLp.topMargin = (int) (96 * context.getResources().getDisplayMetrics().density);
+        statusLp.topMargin = (int) (122 * density);
+        statusLp.leftMargin = (int) (24 * density);
+        statusLp.rightMargin = (int) (24 * density);
         this.container.addView(this.statusView, statusLp);
+    }
+
+    private void syncLoaderTheme() {
+        nativeLoader.setDark(theme != null && theme.isDark());
+        nativeLoader.setAccentColor(theme != null ? theme.getAccentColor() : 0xFF4D6BFE);
+        nativeLoader.setSmoothAnimations(theme == null || theme.isSmoothAnimations());
     }
 
     public View view() {
@@ -168,7 +178,7 @@ public final class SplashController {
     public void loadInitial() {
         mode = MODE_LOADING;
         applyBackground();
-        nativeLoader.setDark(theme != null && theme.isDark());
+        syncLoaderTheme();
         nativeLoader.setVisibility(View.VISIBLE);
         statusView.setVisibility(View.GONE);
     }
@@ -177,7 +187,7 @@ public final class SplashController {
      * Arms the "status line becomes visible" clock. Called when the activity
      * resumes: the splash is already on screen from the OS starting window, so a
      * boot that is still running shortly after resume is slow enough to deserve
-     * the status text, while a warm start keeps the clean three-dot splash.
+     * the status text, while a warm start keeps the clean brand splash.
      */
     public void startLoadingClock() {
         statusClockArmed = true;
@@ -195,8 +205,19 @@ public final class SplashController {
         statusView.setText(statusText);
         if (statusView.getVisibility() != View.VISIBLE) {
             statusView.setVisibility(View.VISIBLE);
-            statusView.setAlpha(0f);
-            statusView.animate().alpha(0.62f).setDuration(200).start();
+            if (theme == null || theme.isSmoothAnimations()) {
+                statusView.setAlpha(0f);
+                statusView.setTranslationY(6f * context.getResources().getDisplayMetrics().density);
+                statusView.animate()
+                        .alpha(0.92f)
+                        .translationY(0f)
+                        .setDuration(240)
+                        .setInterpolator(new DecelerateInterpolator())
+                        .start();
+            } else {
+                statusView.setAlpha(0.92f);
+                statusView.setTranslationY(0f);
+            }
         }
     }
 
@@ -207,12 +228,10 @@ public final class SplashController {
             mode = MODE_LOADING;
             transientMessage = "";
             destroyOverlayWebView();
-            nativeLoader.setDark(theme != null && theme.isDark());
+            syncLoaderTheme();
             nativeLoader.setVisibility(View.VISIBLE);
             statusView.setVisibility(View.GONE);
             statusPending = false;
-            // Re-reveal the last status text: after a reload the same phase text
-            // is published again and would otherwise be suppressed as unchanged.
             if (statusClockArmed) {
                 revealStatus();
             }
@@ -223,7 +242,7 @@ public final class SplashController {
      * Advances the staged boot status line. Only the boot phases call this; the
      * text is ignored while an error overlay owns the splash, and stays pending
      * until {@link #startLoadingClock()} so a warm start that finishes before the
-     * activity resumes keeps the clean three-dot brand splash.
+     * activity resumes keeps the clean brand splash.
      */
     public void showStatus(String text) {
         if (text == null) {
@@ -258,11 +277,8 @@ public final class SplashController {
             nativeLoader.setVisibility(View.GONE);
             statusView.setVisibility(View.GONE);
             WebView wv = ensureOverlayWebView();
-            // Re-rendered only when the attempt/backoff text actually changes, so
-            // the restart progress ("retrying in 2s", then attempt 2/3, ...) stays
-            // visible without reloading the overlay on every poll.
-            SplashOverlayHtml.show(wv, "Restarting DeepSeek", message,
-                    foreground(), background(), false);
+            SplashOverlayHtml.show(wv, "Restarting Engine", message,
+                    foreground(), background(), accentHex(), false);
         }
     }
 
@@ -278,8 +294,8 @@ public final class SplashController {
         statusView.setVisibility(View.GONE);
         WebView wv = ensureOverlayWebView();
         SplashRetryBridge.bind(wv, context, retryListener);
-        SplashOverlayHtml.show(wv, "DeepSeek failed to start", message,
-                foreground(), background(), retryListener != null);
+        SplashOverlayHtml.show(wv, "Engine Restart Required", message,
+                foreground(), background(), accentHex(), retryListener != null);
     }
 
     /** Called when a fresh ready generation begins; errors can be shown again. */
@@ -295,6 +311,8 @@ public final class SplashController {
         }
         container.animate().cancel();
         container.setAlpha(1f);
+        container.setScaleX(1f);
+        container.setScaleY(1f);
         applyBackground();
         if (container.getVisibility() != View.VISIBLE) {
             container.setVisibility(View.VISIBLE);
@@ -304,7 +322,7 @@ public final class SplashController {
         }
     }
 
-    /** Idempotent; fades out then tears down splash animation and any overlay WebView. */
+    /** Idempotent; smoothly fades and scales out, then tears down splash and any overlay WebView. */
     public void dismiss() {
         Runnable task = new Runnable() {
             @Override
@@ -314,9 +332,14 @@ public final class SplashController {
                 }
                 dismissed = true;
                 container.animate().cancel();
+                boolean animate = theme == null || theme.isSmoothAnimations();
+                long duration = animate ? 280L : 80L;
                 container.animate()
                         .alpha(0f)
-                        .setDuration(240)
+                        .scaleX(animate ? 1.03f : 1f)
+                        .scaleY(animate ? 1.03f : 1f)
+                        .setDuration(duration)
+                        .setInterpolator(new DecelerateInterpolator())
                         .withEndAction(new Runnable() {
                             @Override
                             public void run() {
@@ -325,6 +348,8 @@ public final class SplashController {
                                 }
                                 nativeLoader.stopAnimation();
                                 container.setVisibility(View.GONE);
+                                container.setScaleX(1f);
+                                container.setScaleY(1f);
                                 destroyOverlayWebView();
                             }
                         })
@@ -353,7 +378,7 @@ public final class SplashController {
             return;
         }
         applyBackground();
-        nativeLoader.setDark(theme != null && theme.isDark());
+        syncLoaderTheme();
         applyStatusColors();
         if (overlayWebView != null) {
             overlayWebView.setBackgroundColor(backgroundInt());
@@ -365,11 +390,6 @@ public final class SplashController {
         SplashExitInstaller.install(activity, container);
     }
 
-    /**
-     * The splash background color. Never pure black: when the theme is missing
-     * the branded dark surface (#101010) is used, so a mis-resolved theme cannot
-     * turn the splash into a black screen.
-     */
     private int backgroundInt() {
         return theme != null ? theme.getBackgroundColor() : ThemeColors.COLOR_DARK;
     }
@@ -384,15 +404,26 @@ public final class SplashController {
     }
 
     private void applyStatusColors() {
-        int color = theme != null && theme.isDark() ? Color.WHITE : 0xFF101010;
-        statusView.setTextColor(color);
+        boolean dark = theme == null || theme.isDark();
+        float density = context.getResources().getDisplayMetrics().density;
+        statusView.setTextColor(dark ? 0xFFB5BAC6 : 0xFF4B5563);
+        GradientDrawable pill = new GradientDrawable();
+        pill.setCornerRadius(999f * density);
+        pill.setColor(dark ? Color.argb(18, 255, 255, 255) : Color.argb(12, 15, 17, 21));
+        pill.setStroke(Math.max(1, Math.round(density)),
+                dark ? Color.argb(36, 255, 255, 255) : Color.argb(28, 15, 17, 21));
+        statusView.setBackground(pill);
     }
 
     private String foreground() {
-        return theme != null ? theme.getForegroundHex() : "#ffffff";
+        return theme != null ? theme.getForegroundHex() : ThemeColors.FG_DARK_HEX;
     }
 
     private String background() {
-        return theme != null ? theme.getBackgroundHex() : "#101010";
+        return theme != null ? theme.getBackgroundHex() : ThemeColors.BG_DARK_HEX;
+    }
+
+    private String accentHex() {
+        return theme != null ? theme.getAccentHex() : "#4D6BFE";
     }
 }
