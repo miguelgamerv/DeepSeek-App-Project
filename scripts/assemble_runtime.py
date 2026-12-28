@@ -629,7 +629,7 @@ const result = await esbuild.build({
   splitting: true,
   format: "esm",
   platform: "node",
-  target: "node26",
+  target: "node24",
   minifyWhitespace: true,
   minifySyntax: true,
   outbase: workDir,

@@ -8,6 +8,8 @@ import argparse
 import hashlib
 import io
 import json
+import posixpath
+import re
 import shutil
 import struct
 import subprocess
@@ -20,6 +22,17 @@ EM_AARCH64 = 183
 EM_386 = 3
 EM_X86_64 = 62
 
+ANDROID_SYSTEM_LIBS = {
+    "libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so", "libz.so",
+    "libstdc++.so", "libOpenSLES.so", "libEGL.so", "libGLESv1_CM.so",
+    "libGLESv2.so", "libGLESv3.so", "libjnigraphics.so", "libmediandk.so",
+    "libnativewindow.so", "libsync.so", "libvulkan.so", "libcamera2ndk.so",
+    "libaaudio.so", "libamidi.so", "libbinder_ndk.so", "libneuralnetworks.so",
+}
+
+KEY_BOOTSTRAP_BINS = ("bin/node", "bin/bash", "bin/git", "bin/rg", "bin/sqlite3")
+_TERMUX_PREFIX_RE = re.compile(r"^/data/(?:data|user/\d+)/[^/]+/+files/usr/(.+)$")
+
 
 def elf_info(data: bytes) -> tuple[int, int] | None:
     if len(data) < 20 or data[:4] != b"\x7fELF":
@@ -29,8 +42,222 @@ def elf_info(data: bytes) -> tuple[int, int] | None:
     return ei_class, e_machine
 
 
+def _read_cstr(blob: bytes, off: int) -> str:
+    if off < 0 or off >= len(blob):
+        return ""
+    end = blob.find(b"\x00", off)
+    if end == -1:
+        end = len(blob)
+    return blob[off:end].decode("utf-8", errors="replace")
+
+
+def elf_needed(data: bytes) -> list[str]:
+    """Return DT_NEEDED sonames for a little-endian ELF32/ELF64 binary."""
+    if len(data) < 52 or data[:4] != b"\x7fELF" or data[5] != 1:
+        return []
+    ei_class = data[4]
+    if ei_class == 2:
+        if len(data) < 64:
+            return []
+        e_shoff = struct.unpack_from("<Q", data, 40)[0]
+        e_shentsize = struct.unpack_from("<H", data, 58)[0]
+        e_shnum = struct.unpack_from("<H", data, 60)[0]
+        dyn_fmt, dyn_step = "<QQ", 16
+    elif ei_class == 1:
+        e_shoff = struct.unpack_from("<I", data, 32)[0]
+        e_shentsize = struct.unpack_from("<H", data, 46)[0]
+        e_shnum = struct.unpack_from("<H", data, 48)[0]
+        dyn_fmt, dyn_step = "<II", 8
+    else:
+        return []
+
+    # Primary path: section headers (SHT_DYNAMIC -> sh_link .dynstr)
+    if e_shoff and e_shnum and e_shentsize and e_shoff + e_shnum * e_shentsize <= len(data):
+        needed: list[str] = []
+        found_dyn = False
+        for i in range(e_shnum):
+            sh = e_shoff + i * e_shentsize
+            sh_type = struct.unpack_from("<I", data, sh + 4)[0]
+            if sh_type != 6:  # SHT_DYNAMIC
+                continue
+            found_dyn = True
+            if ei_class == 2:
+                sh_offset = struct.unpack_from("<Q", data, sh + 24)[0]
+                sh_size = struct.unpack_from("<Q", data, sh + 32)[0]
+                sh_link = struct.unpack_from("<I", data, sh + 40)[0]
+            else:
+                sh_offset = struct.unpack_from("<I", data, sh + 16)[0]
+                sh_size = struct.unpack_from("<I", data, sh + 20)[0]
+                sh_link = struct.unpack_from("<I", data, sh + 24)[0]
+            if sh_link >= e_shnum:
+                continue
+            lsh = e_shoff + sh_link * e_shentsize
+            if ei_class == 2:
+                str_off = struct.unpack_from("<Q", data, lsh + 24)[0]
+                str_sz = struct.unpack_from("<Q", data, lsh + 32)[0]
+            else:
+                str_off = struct.unpack_from("<I", data, lsh + 16)[0]
+                str_sz = struct.unpack_from("<I", data, lsh + 20)[0]
+            dynstr = data[str_off:str_off + str_sz]
+            for pos in range(sh_offset, min(sh_offset + sh_size, len(data)) - dyn_step + 1, dyn_step):
+                d_tag, d_val = struct.unpack_from(dyn_fmt, data, pos)
+                if d_tag == 0:  # DT_NULL
+                    break
+                if d_tag == 1:  # DT_NEEDED
+                    name = _read_cstr(dynstr, d_val)
+                    if name:
+                        needed.append(name)
+        if found_dyn:
+            return needed
+
+    # Fallback path: program headers (PT_DYNAMIC + PT_LOAD vaddr->offset)
+    if ei_class == 2:
+        e_phoff = struct.unpack_from("<Q", data, 32)[0]
+        e_phentsize = struct.unpack_from("<H", data, 54)[0]
+        e_phnum = struct.unpack_from("<H", data, 56)[0]
+    else:
+        e_phoff = struct.unpack_from("<I", data, 28)[0]
+        e_phentsize = struct.unpack_from("<H", data, 42)[0]
+        e_phnum = struct.unpack_from("<H", data, 44)[0]
+    if not (e_phoff and e_phnum and e_phentsize and e_phoff + e_phnum * e_phentsize <= len(data)):
+        return []
+
+    loads: list[tuple[int, int, int]] = []
+    dyn_off = 0
+    dyn_sz = 0
+    for i in range(e_phnum):
+        ph = e_phoff + i * e_phentsize
+        p_type = struct.unpack_from("<I", data, ph)[0]
+        if ei_class == 2:
+            p_offset = struct.unpack_from("<Q", data, ph + 8)[0]
+            p_vaddr = struct.unpack_from("<Q", data, ph + 16)[0]
+            p_filesz = struct.unpack_from("<Q", data, ph + 32)[0]
+        else:
+            p_offset = struct.unpack_from("<I", data, ph + 4)[0]
+            p_vaddr = struct.unpack_from("<I", data, ph + 8)[0]
+            p_filesz = struct.unpack_from("<I", data, ph + 16)[0]
+        if p_type == 1:  # PT_LOAD
+            loads.append((p_vaddr, p_filesz, p_offset))
+        elif p_type == 2:  # PT_DYNAMIC
+            dyn_off, dyn_sz = p_offset, p_filesz
+    if not dyn_sz:
+        return []
+
+    needed_offs: list[int] = []
+    strtab_vaddr = None
+    strtab_sz = None
+    for pos in range(dyn_off, min(dyn_off + dyn_sz, len(data)) - dyn_step + 1, dyn_step):
+        d_tag, d_val = struct.unpack_from(dyn_fmt, data, pos)
+        if d_tag == 0:
+            break
+        if d_tag == 1:
+            needed_offs.append(d_val)
+        elif d_tag == 5:  # DT_STRTAB
+            strtab_vaddr = d_val
+        elif d_tag == 10:  # DT_STRSZ
+            strtab_sz = d_val
+    if strtab_vaddr is None:
+        return []
+    str_file_off = None
+    seg_end = len(data)
+    for vaddr, filesz, off in loads:
+        if vaddr <= strtab_vaddr < vaddr + filesz:
+            str_file_off = off + (strtab_vaddr - vaddr)
+            seg_end = off + filesz
+            break
+    if str_file_off is None:
+        return []
+    end = min(str_file_off + strtab_sz, len(data)) if strtab_sz else min(seg_end, len(data))
+    dynstr = data[str_file_off:end]
+    return [name for n_off in needed_offs if (name := _read_cstr(dynstr, n_off))]
+
+
+def verify_bootstrap_elf_deps(
+    label: str,
+    tar_entries: dict[str, tuple[str, str | None]],
+    needed_map: dict[str, list[str]],
+) -> None:
+    def resolve_entry(path: str) -> str | None:
+        cur = posixpath.normpath(path.lstrip("./"))
+        for _ in range(16):
+            entry = tar_entries.get(cur)
+            if entry is None:
+                return None
+            kind, target = entry
+            if kind == "file":
+                return cur
+            if kind == "sym" and target:
+                m = _TERMUX_PREFIX_RE.match(target)
+                if m:
+                    cur = posixpath.normpath(m.group(1)).lstrip("./")
+                elif target.startswith("/"):
+                    return None
+                else:
+                    cur = posixpath.normpath(posixpath.join(posixpath.dirname(cur), target)).lstrip("./")
+            else:
+                return None
+        return None
+
+    for req_bin in ("bin/node", "bin/bash"):
+        if resolve_entry(req_bin) is None:
+            raise SystemExit(f"FAIL: {label}: required binary '{req_bin}' is missing or a broken symlink")
+
+    queue: list[str] = []
+    visited: set[str] = set()
+    for b in KEY_BOOTSTRAP_BINS:
+        if b not in tar_entries:
+            continue
+        real = resolve_entry(b)
+        if real is None:
+            raise SystemExit(f"FAIL: {label}: {b} is a broken symlink")
+        if real not in visited:
+            visited.add(real)
+            queue.append(real)
+
+    idx = 0
+    while idx < len(queue):
+        cur = queue[idx]
+        idx += 1
+        for soname in needed_map.get(cur, []):
+            if soname in ANDROID_SYSTEM_LIBS:
+                continue
+            lib_real = resolve_entry(f"lib/{soname}")
+            if lib_real is None:
+                raise SystemExit(f"FAIL: {label}: {cur} needs missing shared library '{soname}'")
+            if lib_real not in visited:
+                visited.add(lib_real)
+                queue.append(lib_real)
+
+    print(f"[verify_apk_abi] {label}: verified ELF DT_NEEDED closure for {len(visited)} binaries/libs (0 missing)")
+
+
 def scan_tar_bytes(raw: bytes, label: str) -> list[tuple[str, int, int]]:
     results: list[tuple[str, int, int]] = []
+    check_deps = label.startswith("assets/env/bootstrap/")
+    tar_entries: dict[str, tuple[str, str | None]] = {}
+    needed_map: dict[str, list[str]] = {}
+
+    def process_member(tf: tarfile.TarFile, m: tarfile.TarInfo) -> None:
+        norm = m.name.lstrip("./")
+        if check_deps and norm:
+            if m.issym():
+                tar_entries[norm] = ("sym", m.linkname)
+            elif m.isfile():
+                tar_entries[norm] = ("file", None)
+        if not m.isfile() or m.size < 20:
+            return
+        f = tf.extractfile(m)
+        if not f:
+            return
+        hdr = f.read(20)
+        info = elf_info(hdr)
+        if info:
+            results.append((f"{label}:{m.name}", info[0], info[1]))
+            if check_deps and (norm in KEY_BOOTSTRAP_BINS or norm.startswith("lib/")):
+                full = hdr + f.read()
+                needed_map[norm] = elf_needed(full)
+                del full
+
     if label.endswith((".tar.zst", ".tzst")):
         zstd_bin = shutil.which("zstd")
         if not zstd_bin:
@@ -50,32 +277,19 @@ def scan_tar_bytes(raw: bytes, label: str) -> list[tuple[str, int, int]]:
         try:
             with tarfile.open(fileobj=proc.stdout, mode="r|") as tf:
                 for m in tf:
-                    if not m.isfile() or m.size < 20:
-                        continue
-                    f = tf.extractfile(m)
-                    if not f:
-                        continue
-                    info = elf_info(f.read(20))
-                    if info:
-                        results.append((f"{label}:{m.name}", info[0], info[1]))
+                    process_member(tf, m)
         finally:
             t.join(timeout=30)
             rc = proc.wait()
             if rc != 0:
                 raise RuntimeError(f"zstd failed scanning {label} (exit {rc})")
-        return results
+    else:
+        with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tf:
+            for m in tf.getmembers():
+                process_member(tf, m)
 
-    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tf:
-        for m in tf.getmembers():
-            if not m.isfile() or m.size < 20:
-                continue
-            f = tf.extractfile(m)
-            if not f:
-                continue
-            hdr = f.read(20)
-            info = elf_info(hdr)
-            if info:
-                results.append((f"{label}:{m.name}", info[0], info[1]))
+    if check_deps:
+        verify_bootstrap_elf_deps(label, tar_entries, needed_map)
     return results
 
 
@@ -208,6 +422,9 @@ def verify_apk(apk_path: Path, arch: str) -> int:
             raise SystemExit(f"FAIL: 32-bit ELFs found in arm64-v8a APK: {bad}")
         if arm64_count == 0:
             raise SystemExit("FAIL: no 64-bit ARM ELFs found in arm64-v8a APK")
+        node_ok = any(p.endswith("bin/node") and c == 2 and m == EM_AARCH64 for p, c, m in elfs)
+        if not node_ok:
+            raise SystemExit("FAIL: 64-bit ARM bin/node missing from arm64-v8a APK")
     elif arch == "x86":
         if not has_x86_bs:
             raise SystemExit("FAIL: x86 APK must contain assets/env/bootstrap/bootstrap-x86.tar.gz")

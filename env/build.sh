@@ -10,6 +10,7 @@ PROJECT_ROOT="$(cd "$ENV_DIR/.." && pwd)"
 ASSETS="${ASSETS:-$ENV_DIR/dist}"
 TARGET_ARCH="${TARGET_ARCH:-universal}"
 PREPATCH_PKG="${PREPATCH_PKG:-com.dsh}"
+TERMUX_BOOTSTRAP_TAG="${TERMUX_BOOTSTRAP_TAG:-bootstrap-2026.12.27-r1%2Bapt.android-7}"
 
 log() { printf 'build: %s\n' "$*" >&2; }
 
@@ -49,7 +50,7 @@ build_bootstrap_tar() {
     local deb_dir="$ENV_DIR/packages/aarch64"
     if [ ! -f "$zip" ]; then
         log "Downloading Termux bootstrap-aarch64.zip..."
-        curl -sSL "https://github.com/termux/termux-packages/releases/download/bootstrap-2026.11.15-r1%2Bapt.android-7/bootstrap-aarch64.zip" -o "$zip" || true
+        curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "https://github.com/termux/termux-packages/releases/download/${TERMUX_BOOTSTRAP_TAG}/bootstrap-aarch64.zip" -o "$zip"
     fi
     [ -f "$zip" ] || { log "missing $zip"; return 1; }
     log "Resolving 64-bit ARM nodejs, sqlite, git, and ripgrep packages..."
@@ -57,9 +58,9 @@ build_bootstrap_tar() {
         --arch aarch64 \
         --bootstrap-zip "$zip" \
         --out-dir "$deb_dir" \
-        nodejs sqlite git ripgrep || true
+        nodejs sqlite git ripgrep
     local extra_args=()
-    for deb in "$ENV_DIR/packages"/*.deb "$deb_dir"/*.deb; do
+    for deb in "$deb_dir"/*.deb; do
         [ -f "$deb" ] && extra_args+=("--extra-deb" "$deb")
     done
     python3 "$ENV_DIR/scripts/pack_bootstrap.py" --zip "$zip" --out "$out" --prepatch-pkg "$PREPATCH_PKG" "${extra_args[@]}"
@@ -73,7 +74,7 @@ build_bootstrap_arm_tar() {
     local deb_dir="$ENV_DIR/packages/arm"
     if [ ! -f "$zip" ]; then
         log "Downloading Termux bootstrap-arm.zip..."
-        curl -sSL "https://github.com/termux/termux-packages/releases/download/bootstrap-2026.11.15-r1%2Bapt.android-7/bootstrap-arm.zip" -o "$zip" || true
+        curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "https://github.com/termux/termux-packages/releases/download/${TERMUX_BOOTSTRAP_TAG}/bootstrap-arm.zip" -o "$zip"
     fi
     [ -f "$zip" ] || { log "missing $zip"; return 1; }
     log "Resolving 32-bit ARM nodejs, sqlite, git, and ripgrep packages..."
@@ -100,16 +101,21 @@ build_bootstrap_x86_tar() {
     local deb_dir="$ENV_DIR/packages/$deb_arch"
     if [ ! -f "$zip" ]; then
         log "Downloading Termux $zipname..."
-        curl -sSL "https://github.com/termux/termux-packages/releases/download/bootstrap-2026.11.15-r1%2Bapt.android-7/$zipname" -o "$zip" || true
+        curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "https://github.com/termux/termux-packages/releases/download/${TERMUX_BOOTSTRAP_TAG}/$zipname" -o "$zip"
     fi
     [ -f "$zip" ] || { log "missing $zip"; return 1; }
     log "Resolving $termux_arch nodejs, sqlite, git, and ripgrep packages..."
-    python3 "$ENV_DIR/scripts/fetch_termux_debs.py"         --arch "$termux_arch"         --bootstrap-zip "$zip"         --out-dir "$deb_dir"         nodejs sqlite git ripgrep || true
+    python3 "$ENV_DIR/scripts/fetch_termux_debs.py" \
+        --arch "$termux_arch" \
+        --bootstrap-zip "$zip" \
+        --out-dir "$deb_dir" \
+        nodejs sqlite git ripgrep
     local extra_args=()
-    for deb in "$ENV_DIR/packages"/*.deb "$deb_dir"/*.deb; do
+    for deb in "$deb_dir"/*.deb; do
         [ -f "$deb" ] && extra_args+=("--extra-deb" "$deb")
     done
-    python3 "$ENV_DIR/scripts/pack_bootstrap.py" --zip "$zip" --out "$out"         --prepatch-pkg "$PREPATCH_PKG" "${extra_args[@]}"
+    python3 "$ENV_DIR/scripts/pack_bootstrap.py" --zip "$zip" --out "$out" \
+        --prepatch-pkg "$PREPATCH_PKG" "${extra_args[@]}"
     log "$outname: $(du -h "$out" | cut -f1)"
 }
 

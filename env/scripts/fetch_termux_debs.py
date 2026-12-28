@@ -11,6 +11,7 @@ import hashlib
 import os
 import re
 import tarfile
+import time
 import urllib.request
 import zipfile
 from collections import deque
@@ -26,30 +27,73 @@ MIRRORS = [
 USER_AGENT = "DeepSeek-App-Builder/1.0"
 
 
-def read_installed_from_zip(zip_path: Path) -> set[str]:
-    installed: set[str] = set()
-    with zipfile.ZipFile(zip_path, "r") as zf:
-        for name in zf.namelist():
-            norm = name.lstrip("./")
-            if norm.startswith("var/lib/dpkg/info/") and norm.endswith(".list"):
-                installed.add(Path(norm).stem)
+def parse_dpkg_status(text: str) -> dict[str, str]:
+    installed: dict[str, str] = {}
+    for stanza in text.strip().split("\n\n"):
+        entry: dict[str, str] = {}
+        cur_key = None
+        for line in stanza.splitlines():
+            if not line:
+                continue
+            if line[0].isspace() and cur_key:
+                entry[cur_key] = entry[cur_key] + "\n" + line.strip()
+            elif ":" in line:
+                k, v = line.split(":", 1)
+                cur_key = k.strip()
+                entry[cur_key] = v.strip()
+        pkg = entry.get("Package")
+        if not pkg:
+            continue
+        status = entry.get("Status", "")
+        if not status or "installed" in status:
+            installed[pkg] = entry.get("Version", "")
     return installed
 
 
-def read_installed_from_tar(tar_path: Path) -> set[str]:
-    installed: set[str] = set()
+def read_installed_from_zip(zip_path: Path) -> dict[str, str]:
+    installed: dict[str, str] = {}
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        names = zf.namelist()
+        status_member = next(
+            (n for n in names if n.lstrip("./") == "var/lib/dpkg/status"), None
+        )
+        if status_member is not None:
+            text = zf.read(status_member).decode("utf-8", errors="replace")
+            installed.update(parse_dpkg_status(text))
+        for name in names:
+            norm = name.lstrip("./")
+            if norm.startswith("var/lib/dpkg/info/") and norm.endswith(".list"):
+                installed.setdefault(Path(norm).stem, "")
+    return installed
+
+
+def read_installed_from_tar(tar_path: Path) -> dict[str, str]:
+    installed: dict[str, str] = {}
     with tarfile.open(tar_path, "r:gz") as tf:
         for m in tf.getmembers():
             norm = m.name.lstrip("./")
-            if norm.startswith("var/lib/dpkg/info/") and norm.endswith(".list"):
-                installed.add(Path(norm).stem)
+            if norm == "var/lib/dpkg/status" and m.isfile():
+                f = tf.extractfile(m)
+                if f is not None:
+                    text = f.read().decode("utf-8", errors="replace")
+                    installed.update(parse_dpkg_status(text))
+            elif norm.startswith("var/lib/dpkg/info/") and norm.endswith(".list"):
+                installed.setdefault(Path(norm).stem, "")
     return installed
 
 
-def download_bytes(url: str, timeout: int = 30) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read()
+def download_bytes(url: str, timeout: int = 30, retries: int = 3) -> bytes:
+    last_err = None
+    for attempt in range(1, retries + 1):
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except Exception as e:
+            last_err = e
+            if attempt < retries:
+                time.sleep(2)
+    raise last_err
 
 
 def fetch_packages_index(arch: str) -> tuple[str, dict[str, dict[str, str]], dict[str, list[str]]]:
@@ -104,7 +148,7 @@ def parse_depends(dep_str: str) -> list[list[str]]:
 
 def resolve_packages(
     roots: list[str],
-    installed: set[str],
+    installed: dict[str, str],
     pkgs: dict[str, dict[str, str]],
     provides: dict[str, list[str]],
 ) -> list[dict[str, str]]:
@@ -125,10 +169,15 @@ def resolve_packages(
             if name in visited:
                 continue
         visited.add(name)
-        if name in installed and name not in roots:
-            continue
         meta = pkgs[name]
-        if name not in installed:
+        repo_ver = meta.get("Version", "")
+        inst_ver = installed.get(name)
+        is_up_to_date = bool(inst_ver) and inst_ver == repo_ver
+        if is_up_to_date and name not in roots:
+            continue
+        if not is_up_to_date:
+            if inst_ver is not None:
+                print(f"[*] Upgrading {name}: bootstrap {inst_ver or 'unknown'} -> repo {repo_ver}")
             selected.append(meta)
         for alts in parse_depends(meta.get("Depends", "")):
             # Prefer an alternative already installed or already queued/visited
@@ -177,11 +226,11 @@ def main() -> int:
     parser.add_argument("packages", nargs="+")
     args = parser.parse_args()
 
-    installed: set[str] = set()
+    installed: dict[str, str] = {}
     if args.bootstrap_zip and args.bootstrap_zip.is_file():
-        installed |= read_installed_from_zip(args.bootstrap_zip)
+        installed.update(read_installed_from_zip(args.bootstrap_zip))
     elif args.bootstrap_tar and args.bootstrap_tar.is_file():
-        installed |= read_installed_from_tar(args.bootstrap_tar)
+        installed.update(read_installed_from_tar(args.bootstrap_tar))
 
     base_url, pkgs, provides = fetch_packages_index(args.arch)
     selected = resolve_packages(args.packages, installed, pkgs, provides)
